@@ -7,6 +7,7 @@ use Illuminate\Http\Response as IlluminateHtmlResponse;
 use PragmaRX\Google2FALaravel\Events\OneTimePasswordRequested;
 use PragmaRX\Google2FALaravel\Events\OneTimePasswordRequested53;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
+use Inertia\Inertia;
 
 trait Response
 {
@@ -62,6 +63,23 @@ trait Response
     }
 
     /**
+     * Make a Inertia web response.
+     *
+     * @param $statusCode
+     *
+     * @return \Inertia\Response
+     */
+    protected function makeInertiaResponse($statusCode)
+    {
+        $view = $this->getView();
+        if ($statusCode !== SymfonyResponse::HTTP_OK) {
+            return Inertia::render($view)->with('errors', $this->getErrorBagForStatusCode($statusCode));
+        }
+
+        return Inertia::render($view);
+    }
+
+    /**
      * Create a response to request the OTP.
      *
      * @return \Illuminate\Http\Response|\Illuminate\Http\JsonResponse
@@ -70,8 +88,8 @@ trait Response
     {
         event(
             app()->version() < '5.4'
-                ? new OneTimePasswordRequested53($this->getUser())
-                : new OneTimePasswordRequested($this->getUser())
+            ? new OneTimePasswordRequested53($this->getUser())
+            : new OneTimePasswordRequested($this->getUser())
         );
 
         $expectJson = app()->version() < '5.4'
@@ -80,7 +98,7 @@ trait Response
 
         return $expectJson
             ? $this->makeJsonResponse($this->makeStatusCode())
-            : $this->makeHtmlResponse($this->makeStatusCode());
+            : ($this->config('inertia') ? $this->makeInertiaResponse($this->makeStatusCode()) : $this->makeHtmlResponse($this->makeStatusCode()));
     }
 
     /**
@@ -90,6 +108,9 @@ trait Response
      */
     private function getView()
     {
+        if ($this->config('inertia'))
+            return $this->config('view');
+
         return view($this->config('view'));
     }
 
